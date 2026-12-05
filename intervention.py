@@ -19,7 +19,7 @@ import yaml
 
 from data.gsm8k_dataset import GSM8KDataset, format_prompt
 from model.model_registry import ModelRegistry
-from modified_generate import generate_with_forced_wait
+from modified_generate_revised import generate_with_forced_wait
 
 if TYPE_CHECKING:
     from collections.abc import Callable
