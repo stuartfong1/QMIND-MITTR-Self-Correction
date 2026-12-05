@@ -103,6 +103,8 @@ def generate_with_forced_wait(
     # Whether the model outputted </think> yet
     has_finished_thinking = False
 
+    high_uncertainty = False
+
     while num_new_tokens < max_new_tokens:
         # Predict the next token
         model_outputs = model(
@@ -119,7 +121,9 @@ def generate_with_forced_wait(
 
         entropy = -torch.sum(next_token_probs * torch.log(next_token_probs + 1e-12), dim=-1) #entropy measures uncertainty in the model's predictions. high entropy means more uncertainty, low entropy means more certainty
 
-        high_uncertainty = entropy.item() > entropy_threshold # must be greater than the threshold of high uncertainty to insert wait
+        # must be greater than the threshold of high uncertainty to insert wait
+        if entropy.item() > entropy_threshold:
+            high_uncertainty = True
 
 
         # Choose the next token, either by sampling or greedily.
@@ -152,6 +156,7 @@ def generate_with_forced_wait(
         # Only inject inside the reasoning trace, and only while under the cap.
         is_under_injection_cap = max_injections is None or num_injections < max_injections
         if next_token_text.endswith("\n\n") and not has_finished_thinking and is_under_injection_cap and high_uncertainty:
+            high_uncertainty = False
             # Truncate the injection if it would exceed `max_new_tokens`.
             num_tokens_remaining = max_new_tokens - num_new_tokens
             tokens_to_inject = injected_token_tensor[:, :num_tokens_remaining]
