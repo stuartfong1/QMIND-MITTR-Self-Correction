@@ -65,13 +65,15 @@ def make_steering_hook(
     return steering_hook
 
 
-def main(config: dict, *, intervention=True) -> None:
+def main(config: dict, entropy_threshold: float, *, intervention: bool=True) -> None:
     """Register the steering hook and print the steered reasoning traces.
 
     Parameters
     ----------
     config : dict
         Settings from the experiment YAML config
+    entropy_threshold : float
+        Entropy threshold for forced waiting
     intervention : bool, default=True
         Whether to add intervention
 
@@ -115,7 +117,7 @@ def main(config: dict, *, intervention=True) -> None:
         # (temperature 0.6, top-p 0.95), since greedy decoding tends to repeat itself.
         # The hook is active for every forward pass, i.e. the prompt and each new token.
         with torch.inference_mode():
-            generated_token_ids = generate_with_forced_wait(
+            generated_token_ids, num_interventions = generate_with_forced_wait(
                 model,
                 tokenizer,
                 **model_inputs,
@@ -124,6 +126,7 @@ def main(config: dict, *, intervention=True) -> None:
                 temperature=0.6,
                 top_p=0.95,
                 max_injections=5,
+                entropy_threshold=entropy_threshold,
             )
             # generated_token_ids = model.generate(
             #     **model_inputs,
@@ -132,6 +135,7 @@ def main(config: dict, *, intervention=True) -> None:
             #     temperature=0.6,
             #     top_p=0.95,
             # )
+        print("Number of interventions:", num_interventions)
 
         # Decode only the newly generated tokens, skipping the prompt
         prompt_length = model_inputs.input_ids.shape[1]
@@ -150,9 +154,10 @@ def main(config: dict, *, intervention=True) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Steer the model towards self-correction.")
     parser.add_argument("--config", type=Path, required=True, help="Path to the experiment YAML config")
+    parser.add_argument("--entropy_threshold", type=float, required=True, help="Entropy threshold for forced waiting")
     args = parser.parse_args()
 
     with args.config.open() as config_file:
         config = yaml.safe_load(config_file)
 
-    main(config, intervention=False)
+    main(config, entropy_threshold=args.entropy_threshold, intervention=False)

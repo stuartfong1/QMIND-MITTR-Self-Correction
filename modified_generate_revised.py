@@ -22,7 +22,7 @@ def generate_with_forced_wait(
     injected_text: str = "Wait,",
     max_injections: int | None = None, # controls max number of function can inject an integer or 
     end_of_thinking_text: str = "</think>", # text after </think> often represents the final answer in models like DeepSeek-R1
-) -> torch.Tensor:
+) -> tuple[torch.Tensor, int]:
     """Generate function that appends `injected_text` whenever the model starts a new paragraph.
 
     This mirrors the call signature of `model.generate(**model_inputs, ...)`
@@ -169,4 +169,4 @@ def generate_with_forced_wait(
             num_new_tokens += tokens_to_inject.shape[-1]
             num_injections += 1
 
-    return output_ids
+    return output_ids, num_injections
