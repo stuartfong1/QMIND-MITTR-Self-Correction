@@ -98,9 +98,6 @@ def generate_with_forced_wait(
     # Whether the model outputted </think> yet
     has_finished_thinking = False
 
-    # Wait every two paragraphs to prevent the model getting stuck in a loop
-    just_waited = False
-
     while num_new_tokens < max_new_tokens:
         # Predict the next token
         model_outputs = model(
@@ -143,7 +140,7 @@ def generate_with_forced_wait(
 
         # Only inject inside the reasoning trace, and only while under the cap.
         is_under_injection_cap = max_injections is None or num_injections < max_injections
-        if next_token_text.endswith("\n\n") and not has_finished_thinking and is_under_injection_cap and not just_waited:
+        if next_token_text.endswith("\n\n") and not has_finished_thinking and is_under_injection_cap:
             # Truncate the injection if it would exceed `max_new_tokens`.
             num_tokens_remaining = max_new_tokens - num_new_tokens
             tokens_to_inject = injected_token_tensor[:, :num_tokens_remaining]
@@ -155,8 +152,5 @@ def generate_with_forced_wait(
             next_model_input_ids = torch.cat([next_model_input_ids, tokens_to_inject], dim=-1)
             num_new_tokens += tokens_to_inject.shape[-1]
             num_injections += 1
-            just_waited = True
-        else:
-            just_waited = False
 
     return output_ids
