@@ -156,7 +156,7 @@ def generate_with_forced_wait(
             num_new_tokens += tokens_to_inject.shape[-1]
             num_injections += 1
             just_waited = True
-        else:
+        elif next_token_text.endswith("\n\n") and not has_finished_thinking and is_under_injection_cap:
             just_waited = False
 
     return output_ids
