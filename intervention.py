@@ -19,6 +19,7 @@ import yaml
 
 from data.gsm8k_dataset import GSM8KDataset, format_prompt
 from model.model_registry import ModelRegistry
+from modified_generate import generate_with_forced_wait
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -64,13 +65,15 @@ def make_steering_hook(
     return steering_hook
 
 
-def main(config: dict) -> None:
+def main(config: dict, *, intervention=True) -> None:
     """Register the steering hook and print the steered reasoning traces.
 
     Parameters
     ----------
     config : dict
         Settings from the experiment YAML config
+    intervention : bool, default=True
+        Whether to add intervention
 
     """
     # Give the config to the registry so it can build the model
@@ -81,23 +84,24 @@ def main(config: dict) -> None:
     tokenizer = retrieved_model.tokenizer
 
     # Load the unit-norm direction from train_probe.py
-    probe_direction_path = (
-        Path(config["checkpoint_dir"])
-        / config["exp_name"]
-        / f"self_correction_direction_layer_{config['probe_layer']}.npy"
-    )
-    self_correction_direction = torch.from_numpy(
-        np.load(probe_direction_path),
-    ).to(device=model.device, dtype=model.dtype)
+    if intervention:
+        probe_direction_path = (
+            Path(config["checkpoint_dir"])
+            / config["exp_name"]
+            / f"self_correction_direction_layer_{config['probe_layer']}.npy"
+        )
+        self_correction_direction = torch.from_numpy(
+            np.load(probe_direction_path),
+        ).to(device=model.device, dtype=model.dtype)
 
-    # Attach the hook to the same layer the probe was trained on:
-    # model.model.layers[probe_layer] produces hidden_states[probe_layer + 1]
-    steering_hook = make_steering_hook(
-        self_correction_direction,
-        config["intervention_factor"],
-    )
-    probe_layer_module = model.model.layers[config["probe_layer"]]
-    hook_handle = probe_layer_module.register_forward_hook(steering_hook)
+        # Attach the hook to the same layer the probe was trained on:
+        # model.model.layers[probe_layer] produces hidden_states[probe_layer + 1]
+        steering_hook = make_steering_hook(
+            self_correction_direction,
+            config["intervention_factor"],
+        )
+        probe_layer_module = model.model.layers[config["probe_layer"]]
+        hook_handle = probe_layer_module.register_forward_hook(steering_hook)
 
     test_dataset = GSM8KDataset(Path(config["dataset_dir"]), split="test")
 
@@ -111,13 +115,22 @@ def main(config: dict) -> None:
         # (temperature 0.6, top-p 0.95), since greedy decoding tends to repeat itself.
         # The hook is active for every forward pass, i.e. the prompt and each new token.
         with torch.inference_mode():
-            generated_token_ids = model.generate(
+            generated_token_ids = generate_with_forced_wait(
+                model,
+                tokenizer,
                 **model_inputs,
                 max_new_tokens=2048,
                 do_sample=True,
                 temperature=0.6,
                 top_p=0.95,
             )
+            # generated_token_ids = model.generate(
+            #     **model_inputs,
+            #     max_new_tokens=2048,
+            #     do_sample=True,
+            #     temperature=0.6,
+            #     top_p=0.95,
+            # )
 
         # Decode only the newly generated tokens, skipping the prompt
         prompt_length = model_inputs.input_ids.shape[1]
@@ -128,8 +141,9 @@ def main(config: dict) -> None:
         print(f"=== Correct answer: {correct_answer} ===")
         print()
 
-    # Detach the hook so the cached model is left unmodified
-    hook_handle.remove()
+    if intervention:
+        # Detach the hook so the cached model is left unmodified
+        hook_handle.remove()
 
 
 if __name__ == "__main__":
@@ -140,4 +154,4 @@ if __name__ == "__main__":
     with args.config.open() as config_file:
         config = yaml.safe_load(config_file)
 
-    main(config)
+    main(config, intervention=False)
