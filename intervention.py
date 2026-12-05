@@ -123,6 +123,7 @@ def main(config: dict, *, intervention=True) -> None:
                 do_sample=True,
                 temperature=0.6,
                 top_p=0.95,
+                max_injections=5,
             )
             # generated_token_ids = model.generate(
             #     **model_inputs,
